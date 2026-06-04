@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Interview {
+  id                   String   @id @default(cuid())
+  title                String
+  company              String
+  role                 String
+  level                String
+  description          String
+  durationMinutes      Int
+  focusAreas           String
+  evaluationCategories String
+  interviewPlan        String
+  codingChallenge      String
+  createdAt            DateTime @default(now())
+  sessions             InterviewSession[]
+}
+
+model InterviewTemplate {
+  id                   String   @id @default(cuid())
+  name                 String
+  title                String
+  company              String
+  role                 String
+  level                String
+  description          String
+  durationMinutes      Int
+  focusAreas           String
+  evaluationCategories String
+  createdAt            DateTime @default(now())
+}
+
+model InterviewSession {
+  id             String    @id @default(cuid())
+  interviewId    String
+  interview      Interview @relation(fields: [interviewId], references: [id])
+  transcript     String
+  codeSubmission String?
+  evaluation     String?
+  review         String?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+}
