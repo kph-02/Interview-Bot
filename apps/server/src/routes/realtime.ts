@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { env } from "../env.js";
+import { requireAuth } from "../middleware/auth.js";
 import { buildRealtimeInterviewerInstructions } from "../services/aiService.js";
 import { parseInterviewRow } from "../utils/interviewMapper.js";
 import { validateBody } from "../utils/validate.js";
@@ -14,16 +15,25 @@ const RealtimeSessionBodySchema = z.object({
 
 realtimeRouter.post(
   "/session",
+  requireAuth,
   validateBody(RealtimeSessionBodySchema),
   async (req, res, next) => {
     try {
+      if (req.subscription?.plan !== "pro") {
+        res.status(402).json({
+          error: "Voice interviews are a Pro feature.",
+          code: "UPGRADE_REQUIRED",
+        });
+        return;
+      }
+
       if (!env.hasOpenAI) {
         res.status(400).json({ error: "OPENAI_API_KEY not configured" });
         return;
       }
 
-      const row = await prisma.interview.findUnique({
-        where: { id: req.body.interviewId },
+      const row = await prisma.interview.findFirst({
+        where: { id: req.body.interviewId, userId: req.user!.id },
       });
       if (!row) {
         res.status(404).json({ error: "Interview not found" });

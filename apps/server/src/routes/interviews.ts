@@ -5,6 +5,8 @@ import {
   FinishRequestSchema,
 } from "@interview-bot/shared";
 import { prisma } from "../db.js";
+import { env } from "../env.js";
+import { requireAuth } from "../middleware/auth.js";
 import {
   generateInterview,
   generateReview,
@@ -15,16 +17,48 @@ import { validateBody } from "../utils/validate.js";
 
 export const interviewsRouter = Router();
 
+function startOfCurrentMonth(): Date {
+  const d = new Date();
+  d.setDate(1);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+async function enforceFreeTierQuota(userId: string, plan: string | undefined): Promise<boolean> {
+  if (plan === "pro") return true;
+
+  const count = await prisma.interview.count({
+    where: {
+      userId,
+      createdAt: { gte: startOfCurrentMonth() },
+    },
+  });
+
+  return count < env.FREE_TIER_MONTHLY_INTERVIEWS;
+}
+
 interviewsRouter.post(
   "/create",
+  requireAuth,
   validateBody(CreateInterviewSchema),
   async (req, res, next) => {
     try {
+      const userId = req.user!.id;
+      const allowed = await enforceFreeTierQuota(userId, req.subscription?.plan);
+      if (!allowed) {
+        res.status(402).json({
+          error: "Monthly free interview limit reached.",
+          code: "QUOTA_EXCEEDED",
+        });
+        return;
+      }
+
       const input = req.body;
       const { interviewPlan, codingChallenge } = await generateInterview(input);
 
       const row = await prisma.interview.create({
         data: {
+          userId,
           title: input.title,
           company: input.company,
           role: input.role,
@@ -45,10 +79,10 @@ interviewsRouter.post(
   },
 );
 
-interviewsRouter.get("/:id", async (req, res, next) => {
+interviewsRouter.get("/:id", requireAuth, async (req, res, next) => {
   try {
-    const row = await prisma.interview.findUnique({
-      where: { id: req.params.id },
+    const row = await prisma.interview.findFirst({
+      where: { id: req.params.id, userId: req.user!.id },
       include: {
         sessions: {
           orderBy: { createdAt: "desc" },
@@ -76,11 +110,12 @@ interviewsRouter.get("/:id", async (req, res, next) => {
 
 interviewsRouter.post(
   "/:id/chat",
+  requireAuth,
   validateBody(ChatRequestSchema),
   async (req, res, next) => {
     try {
-      const row = await prisma.interview.findUnique({
-        where: { id: req.params.id },
+      const row = await prisma.interview.findFirst({
+        where: { id: req.params.id, userId: req.user!.id },
       });
       if (!row) {
         res.status(404).json({ error: "Interview not found" });
@@ -105,11 +140,12 @@ interviewsRouter.post(
 
 interviewsRouter.post(
   "/:id/finish",
+  requireAuth,
   validateBody(FinishRequestSchema),
   async (req, res, next) => {
     try {
-      const row = await prisma.interview.findUnique({
-        where: { id: req.params.id },
+      const row = await prisma.interview.findFirst({
+        where: { id: req.params.id, userId: req.user!.id },
       });
       if (!row) {
         res.status(404).json({ error: "Interview not found" });

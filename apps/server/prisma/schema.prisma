@@ -3,8 +3,37 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id               String             @id @default(cuid())
+  email            String             @unique
+  passwordHash     String
+  name             String?
+  stripeCustomerId String?            @unique
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  interviews       Interview[]
+  templates        InterviewTemplate[]
+  subscription     Subscription?
+}
+
+model Subscription {
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripeSubscriptionId String?   @unique
+  stripeCustomerId     String?
+  stripePriceId        String?
+  status               String    @default("inactive")
+  plan                 String    @default("free")
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 }
 
 model Interview {
@@ -20,7 +49,11 @@ model Interview {
   interviewPlan        String
   codingChallenge      String
   createdAt            DateTime @default(now())
+  userId               String?
+  user                 User?    @relation(fields: [userId], references: [id])
   sessions             InterviewSession[]
+
+  @@index([userId])
 }
 
 model InterviewTemplate {
@@ -35,6 +68,10 @@ model InterviewTemplate {
   focusAreas           String
   evaluationCategories String
   createdAt            DateTime @default(now())
+  userId               String?
+  user                 User?    @relation(fields: [userId], references: [id])
+
+  @@index([userId])
 }
 
 model InterviewSession {

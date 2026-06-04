@@ -181,3 +181,60 @@ export type InterviewWithSessionResponse = {
     completedAt: string | null;
   } | null;
 };
+
+// ===========================================================================
+// Auth & Billing contract (shared between web + server)
+// ===========================================================================
+
+export const PlanId = z.enum(["free", "pro"]);
+export type PlanId = z.infer<typeof PlanId>;
+
+export const SignupSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  name: z.string().optional(),
+});
+export type Signup = z.infer<typeof SignupSchema>;
+
+export const LoginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+export type Login = z.infer<typeof LoginSchema>;
+
+export const AuthUserSchema = z.object({
+  id: z.string(),
+  email: z.string().email(),
+  name: z.string().nullable(),
+  plan: z.string(),
+  subscriptionStatus: z.string(),
+});
+export type AuthUser = z.infer<typeof AuthUserSchema>;
+
+export const AuthResponseSchema = z.object({
+  user: AuthUserSchema,
+});
+export type AuthResponse = z.infer<typeof AuthResponseSchema>;
+
+export const CheckoutRequestSchema = z.object({
+  priceId: z.string().min(1),
+});
+export type CheckoutRequest = z.infer<typeof CheckoutRequestSchema>;
+
+export const CheckoutResponseSchema = z.object({
+  url: z.string(),
+});
+export type CheckoutResponse = z.infer<typeof CheckoutResponseSchema>;
+
+export const PortalResponseSchema = z.object({
+  url: z.string(),
+});
+export type PortalResponse = z.infer<typeof PortalResponseSchema>;
+
+export const BillingStatusSchema = z.object({
+  plan: z.string(),
+  status: z.string(),
+  currentPeriodEnd: z.string().nullable(),
+  cancelAtPeriodEnd: z.boolean(),
+});
+export type BillingStatus = z.infer<typeof BillingStatusSchema>;

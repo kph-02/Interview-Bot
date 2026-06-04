@@ -1,12 +1,26 @@
 import { useRealtimeVoice } from "../hooks/useRealtimeVoice";
+import UpgradePrompt, { asUpgradeError } from "./UpgradePrompt";
 
 type VoiceInterviewProps = {
   interviewId: string;
 };
 
+function formatVoiceError(error: unknown): string {
+  const message =
+    error instanceof Error ? error.message : "Failed to start voice interview";
+  if (message.includes("OPENAI") || message.includes("400")) {
+    return "Voice interview unavailable — OpenAI API key not configured on the server.";
+  }
+  if (message.includes("Permission") || message.includes("NotAllowed")) {
+    return "Microphone permission denied. Text chat still works.";
+  }
+  return message;
+}
+
 export default function VoiceInterview({ interviewId }: VoiceInterviewProps) {
   const { status, error, transcript, start, stop, isActive } =
     useRealtimeVoice(interviewId);
+  const upgradeErr = asUpgradeError(error);
 
   return (
     <div className="border-b border-gray-200 bg-gray-50 p-3">
@@ -34,15 +48,13 @@ export default function VoiceInterview({ interviewId }: VoiceInterviewProps) {
         )}
       </div>
 
-      {error && (
+      {upgradeErr ? (
+        <UpgradePrompt error={upgradeErr} className="mt-2" />
+      ) : error != null ? (
         <p className="mt-2 rounded border border-red-200 bg-red-50 px-2 py-1 text-sm text-red-700">
-          {error.includes("OPENAI") || error.includes("400")
-            ? "Voice interview unavailable — OpenAI API key not configured on the server."
-            : error.includes("Permission") || error.includes("NotAllowed")
-              ? "Microphone permission denied. Text chat still works."
-              : error}
+          {formatVoiceError(error)}
         </p>
-      )}
+      ) : null}
 
       {transcript.length > 0 && (
         <div className="mt-3 max-h-32 overflow-y-auto rounded border border-gray-200 bg-white p-2">

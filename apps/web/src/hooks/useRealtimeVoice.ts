@@ -12,7 +12,7 @@ type VoiceStatus = "idle" | "connecting" | "connected" | "error";
 
 type UseRealtimeVoiceResult = {
   status: VoiceStatus;
-  error: string | null;
+  error: unknown;
   transcript: VoiceTranscriptEntry[];
   start: () => Promise<void>;
   stop: () => void;
@@ -21,7 +21,7 @@ type UseRealtimeVoiceResult = {
 
 export function useRealtimeVoice(interviewId: string): UseRealtimeVoiceResult {
   const [status, setStatus] = useState<VoiceStatus>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [transcript, setTranscript] = useState<VoiceTranscriptEntry[]>([]);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -177,9 +177,7 @@ export function useRealtimeVoice(interviewId: string): UseRealtimeVoiceResult {
       setStatus("connected");
     } catch (err) {
       stop();
-      const message =
-        err instanceof Error ? err.message : "Failed to start voice interview";
-      setError(message);
+      setError(err);
       setStatus("error");
     } finally {
       startInFlightRef.current = false;

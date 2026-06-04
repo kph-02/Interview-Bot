@@ -1,5 +1,8 @@
 node_modules
 dist
+.vercel
+apps/web/dist
+apps/server/dist
 .env
 *.local
 .DS_Store

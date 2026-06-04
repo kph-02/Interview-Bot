@@ -14,6 +14,7 @@ import {
   startFromTemplate,
 } from "../lib/api";
 import TagInput from "../components/TagInput";
+import UpgradePrompt, { asUpgradeError } from "../components/UpgradePrompt";
 
 const LEVELS: Level[] = ["Junior", "Mid", "Senior", "Staff", "Principal"];
 
@@ -153,12 +154,19 @@ export default function CreateInterviewScreen() {
         }}
       />
 
-      {startTemplateMutation.error && (
-        <p className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {startTemplateMutation.error instanceof Error
-            ? startTemplateMutation.error.message
-            : "Failed to start interview from type"}
-        </p>
+      {asUpgradeError(startTemplateMutation.error) ? (
+        <UpgradePrompt
+          error={asUpgradeError(startTemplateMutation.error)}
+          className="mb-4"
+        />
+      ) : (
+        startTemplateMutation.error && (
+          <p className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {startTemplateMutation.error instanceof Error
+              ? startTemplateMutation.error.message
+              : "Failed to start interview from type"}
+          </p>
+        )
       )}
 
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -250,13 +258,22 @@ export default function CreateInterviewScreen() {
           />
         </Field>
 
-        {(validationError || mutation.error) && (
+        {validationError && (
           <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-            {validationError ??
-              (mutation.error instanceof Error
-                ? mutation.error.message
-                : "Failed to create interview")}
+            {validationError}
           </p>
+        )}
+
+        {asUpgradeError(mutation.error) ? (
+          <UpgradePrompt error={asUpgradeError(mutation.error)} />
+        ) : (
+          mutation.error && (
+            <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {mutation.error instanceof Error
+                ? mutation.error.message
+                : "Failed to create interview"}
+            </p>
+          )
         )}
 
         <div className="flex flex-col gap-2 sm:flex-row">

@@ -175,3 +175,25 @@ The backend (`apps/server/src/services/aiService.ts`) minimizes OpenAI cost and 
 | `npm run build`      | Build shared, server, and web                |
 | `npm run typecheck`  | Typecheck all workspaces                     |
 | `npm run db:migrate` | Apply Prisma migrations                      |
+
+## Production Deployment (Vercel + Stripe)
+
+Single Vercel project: Vite SPA from `apps/web/dist`, Express API as one serverless function (`apps/server/api/index.ts`). Configure via root `vercel.json`; do not call `app.listen()` on Vercel — the function exports the Express app.
+
+### Checklist
+
+1. **PostgreSQL** — Provision Vercel Postgres, Neon, or similar. Set **`DATABASE_URL`** (pooled, runtime) and **`DIRECT_URL`** (direct, migrations) in Vercel → Project → Environment Variables.
+2. **Migrations** — From your machine (or CI) with prod URLs in env:  
+   `npm run db:deploy -w @interview-bot/server`  
+   (`prisma migrate deploy`).
+3. **Environment variables** — Set all variables from [`.env.example`](.env.example) in Vercel. **Secrets** (mark sensitive): `OPENAI_API_KEY`, `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`. **Non-secret** (still set in prod): `NODE_ENV=production`, `APP_URL`, `CORS_ORIGINS`, model/price IDs, `CODE_EXECUTION_PROVIDER`, `FREE_TIER_MONTHLY_INTERVIEWS`, optional OpenAI model overrides.
+4. **Stripe products** — Create Pro monthly/yearly prices; copy IDs into **`STRIPE_PRICE_PRO_MONTHLY`** and **`STRIPE_PRICE_PRO_YEARLY`**.
+5. **Stripe webhook** — Endpoint `https://<your-domain>/api/billing/webhook`. Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`. Copy signing secret → **`STRIPE_WEBHOOK_SECRET`**. Raw body verification is handled in Express (`express.raw` on that path); no Next.js-style `bodyParser: false` in `vercel.json`.
+6. **URLs** — Set **`APP_URL`** and **`CORS_ORIGINS`** to your production domain (comma-separate preview origins if needed).
+7. **Deploy** — Connect the Git repo in Vercel (root directory = repo root) or run `vercel` from the root after `vercel link`.
+
+### Notes
+
+- **Build**: Vercel runs `npm run build` (shared → server `tsc` → web Vite). The API function imports compiled `apps/server/dist/`.
+- **Function duration**: `maxDuration` is 60s in `vercel.json` (OpenAI timeout is 90s locally — align plan limits; Hobby caps are lower than Pro).
+- **SPA routing**: Non-`/api` paths rewrite to `/index.html` for React Router.

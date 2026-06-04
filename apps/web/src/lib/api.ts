@@ -1,6 +1,10 @@
 import type {
+  AuthResponse,
+  AuthUser,
+  BillingStatus,
   ChatMessage,
   ChatResponse,
+  CheckoutResponse,
   CodeRunResponse,
   CreateInterview,
   FinishRequest,
@@ -8,7 +12,10 @@ import type {
   Interview,
   InterviewTemplate,
   InterviewWithSessionResponse,
+  Login,
+  PortalResponse,
   SaveTemplate,
+  Signup,
   TemplateResponse,
   TemplatesResponse,
 } from "@interview-bot/shared";
@@ -20,19 +27,59 @@ export type RealtimeSessionResponse = {
   sessionId?: string;
 };
 
-async function parseError(res: Response): Promise<string> {
-  try {
-    const data = (await res.json()) as { error?: string; message?: string };
-    return data.error ?? data.message ?? res.statusText;
-  } catch {
-    return res.statusText;
+export type BillingConfig = {
+  stripeEnabled: boolean;
+  prices: {
+    proMonthly: string | null;
+    proYearly: string | null;
+  };
+};
+
+/** Error codes the API returns for billing/quota enforcement. */
+export type ApiErrorCode = "QUOTA_EXCEEDED" | "UPGRADE_REQUIRED" | string;
+
+/** Typed error carrying the HTTP status and optional machine-readable code. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: ApiErrorCode;
+
+  constructor(message: string, status: number, code?: ApiErrorCode) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+
+  /** True when the server is telling us the user must upgrade their plan. */
+  get isUpgradeRequired(): boolean {
+    return (
+      this.status === 402 &&
+      (this.code === "QUOTA_EXCEEDED" || this.code === "UPGRADE_REQUIRED")
+    );
   }
 }
 
+async function buildError(res: Response): Promise<ApiError> {
+  let message = res.statusText;
+  let code: string | undefined;
+  try {
+    const data = (await res.json()) as {
+      error?: string;
+      message?: string;
+      code?: string;
+    };
+    message = data.error ?? data.message ?? res.statusText;
+    code = data.code;
+  } catch {
+    /* non-JSON body; fall back to statusText */
+  }
+  return new ApiError(message, res.status, code);
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetch(url, { credentials: "include", ...init });
   if (!res.ok) {
-    throw new Error(await parseError(res));
+    throw await buildError(res);
   }
   return res.json() as Promise<T>;
 }
@@ -117,10 +164,80 @@ export async function createRealtimeSession(
 ): Promise<RealtimeSessionResponse> {
   return fetchJson("/api/realtime/session", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ interviewId }),
   });
 }
 
 export async function checkHealth(): Promise<{ ok: boolean }> {
   return fetchJson("/api/health");
+}
+
+// ===========================================================================
+// Auth
+// ===========================================================================
+
+export async function signup(body: Signup): Promise<AuthUser> {
+  const data = await fetchJson<AuthResponse>("/api/auth/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return data.user;
+}
+
+export async function login(body: Login): Promise<AuthUser> {
+  const data = await fetchJson<AuthResponse>("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return data.user;
+}
+
+export async function logout(): Promise<void> {
+  await fetchJson<{ ok: true }>("/api/auth/logout", { method: "POST" });
+}
+
+/** Returns the current user, or null when the session is missing/expired (401). */
+export async function getMe(): Promise<AuthUser | null> {
+  try {
+    const data = await fetchJson<AuthResponse>("/api/auth/me");
+    return data.user;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+// ===========================================================================
+// Billing
+// ===========================================================================
+
+export async function getBillingConfig(): Promise<BillingConfig> {
+  return fetchJson<BillingConfig>("/api/billing/config");
+}
+
+export async function getBillingStatus(): Promise<BillingStatus> {
+  return fetchJson<BillingStatus>("/api/billing/status");
+}
+
+/** Starts a Stripe Checkout session and redirects the browser to it. */
+export async function startCheckout(priceId: string): Promise<void> {
+  const data = await fetchJson<CheckoutResponse>("/api/billing/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ priceId }),
+  });
+  window.location.href = data.url;
+}
+
+/** Opens the Stripe customer portal by redirecting the browser to it. */
+export async function openPortal(): Promise<void> {
+  const data = await fetchJson<PortalResponse>("/api/billing/portal", {
+    method: "POST",
+  });
+  window.location.href = data.url;
 }
