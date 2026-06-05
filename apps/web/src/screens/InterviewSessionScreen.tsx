@@ -5,6 +5,7 @@ import type { ChatMessage, InterviewWithSessionResponse, WorkspaceFile } from "@
 import CodeEditor, { type EditorLanguage } from "../components/CodeEditor";
 import WorkspaceEditor from "../components/WorkspaceEditor";
 import VoiceInterview from "../components/VoiceInterview";
+import InterviewTimer from "../components/InterviewTimer";
 import { chatInterview, finishInterview, getInterview } from "../lib/api";
 
 /** Survives React StrictMode remount so auto-seed fires once per interview id. */
@@ -210,14 +211,21 @@ export default function InterviewSessionScreen() {
             {data.interview.company} · {data.interview.role} · {data.interview.level}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleFinish}
-          disabled={finishMutation.isPending}
-          className="rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
-        >
-          {finishMutation.isPending ? "Generating review..." : "Finish Interview"}
-        </button>
+        <div className="flex items-center gap-3">
+          <InterviewTimer
+            key={id}
+            interviewId={id!}
+            durationMinutes={data.interview.durationMinutes}
+          />
+          <button
+            type="button"
+            onClick={handleFinish}
+            disabled={finishMutation.isPending}
+            className="rounded-md bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50"
+          >
+            {finishMutation.isPending ? "Generating review..." : "Finish Interview"}
+          </button>
+        </div>
       </div>
 
       {finishMutation.error && (
