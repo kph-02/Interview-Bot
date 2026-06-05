@@ -1,5 +1,6 @@
 import Editor from "@monaco-editor/react";
 import { useRef, useState } from "react";
+import { Group, Panel, Separator } from "react-resizable-panels";
 import type { CodeRunResponse, Workspace, WorkspaceFile } from "@interview-bot/shared";
 import { runWorkspace } from "../lib/api";
 
@@ -107,62 +108,68 @@ export default function WorkspaceEditor({ workspace, onFilesChange }: WorkspaceE
         </div>
       </div>
 
-      {/* Monaco editor */}
-      <div className="min-h-0 flex-1">
-        {activeFile ? (
-          <Editor
-            height="100%"
-            language={inferLanguage(activeFile.path)}
-            value={activeFile.content}
-            onChange={handleCodeChange}
-            theme="vs-dark"
-            options={{
-              minimap: { enabled: false },
-              fontSize: 14,
-              scrollBeyondLastLine: false,
-              automaticLayout: true,
-              readOnly: activeFile.readOnly === true,
-              wordWrap: "on",
-            }}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-sm text-gray-500">
-            No file selected
-          </div>
-        )}
-      </div>
+      <Group orientation="vertical" className="min-h-0 flex-1">
+        {/* Monaco editor */}
+        <Panel defaultSize={70} minSize={20}>
+          {activeFile ? (
+            <Editor
+              height="100%"
+              language={inferLanguage(activeFile.path)}
+              value={activeFile.content}
+              onChange={handleCodeChange}
+              theme="vs-dark"
+              options={{
+                minimap: { enabled: false },
+                fontSize: 14,
+                scrollBeyondLastLine: false,
+                automaticLayout: true,
+                readOnly: activeFile.readOnly === true,
+                wordWrap: "on",
+              }}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-gray-500">
+              No file selected
+            </div>
+          )}
+        </Panel>
 
-      {/* Console output */}
-      <div className="border-t border-gray-200 bg-gray-900">
-        <div className="border-b border-gray-700 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-gray-400">
-          Console Output
-        </div>
-        <div className="max-h-52 overflow-auto p-3 font-mono text-sm text-green-400">
-          {runError && <p className="text-red-400">{runError}</p>}
-          {output && (
-            <>
-              {output.stdout && (
-                <pre className="whitespace-pre-wrap">{output.stdout}</pre>
+        <Separator className="h-1.5 cursor-row-resize bg-gray-700 transition-colors hover:bg-blue-500" />
+
+        {/* Console output */}
+        <Panel defaultSize={30} minSize={10}>
+          <div className="h-full flex flex-col bg-gray-900">
+            <div className="border-b border-gray-700 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-gray-400">
+              Console Output
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto p-3 font-mono text-sm text-green-400">
+              {runError && <p className="text-red-400">{runError}</p>}
+              {output && (
+                <>
+                  {output.stdout && (
+                    <pre className="whitespace-pre-wrap">{output.stdout}</pre>
+                  )}
+                  {output.stderr && (
+                    <pre className="whitespace-pre-wrap text-red-400">{output.stderr}</pre>
+                  )}
+                  {!output.stdout && !output.stderr && (
+                    <span className="text-gray-500">(no output)</span>
+                  )}
+                  <p className="mt-2 text-xs text-gray-500">
+                    {output.durationMs}ms
+                    {output.timedOut && " · Timed out"}
+                  </p>
+                </>
               )}
-              {output.stderr && (
-                <pre className="whitespace-pre-wrap text-red-400">{output.stderr}</pre>
+              {!runError && !output && (
+                <span className="text-gray-500">
+                  Run your code to see output here.
+                </span>
               )}
-              {!output.stdout && !output.stderr && (
-                <span className="text-gray-500">(no output)</span>
-              )}
-              <p className="mt-2 text-xs text-gray-500">
-                {output.durationMs}ms
-                {output.timedOut && " · Timed out"}
-              </p>
-            </>
-          )}
-          {!runError && !output && (
-            <span className="text-gray-500">
-              Run your code to see output here.
-            </span>
-          )}
-        </div>
-      </div>
+            </div>
+          </div>
+        </Panel>
+      </Group>
     </div>
   );
 }

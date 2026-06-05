@@ -82,10 +82,13 @@ const REALTIME_INTERVIEWER_CONDUCT = `Interview conduct:
 - Do not reveal rubric scores or hire/no-hire; stay in character as the company interviewer.
 - Small hints only if stuck for an extended time; vary follow-ups; calibrate to stated level.`;
 
-const REALTIME_VOICE_GUIDE = `Voice (realtime):
-- Speak naturally and concisely; pause for the candidate; do not monologue.
-- Do not wait silently at session start: introduce yourself as the interviewer for this role and open the interview.
-- Signal phase transitions clearly when moving between segments.`;
+const REALTIME_VOICE_GUIDE = `Voice (realtime — STRICT):
+- Keep every spoken turn to ONE short sentence; two sentences absolute maximum. Do not monologue.
+- Ask ONE question per turn, then stop and listen. Never stack multiple questions.
+- Do NOT recap or summarize the candidate's answer back to them. Do NOT narrate what you are about to do.
+- Give the shortest useful response; let the candidate ask follow-ups rather than front-loading information.
+- Do not wait silently at session start: open with a brief one-sentence self-introduction and your first question.
+- Signal transitions briefly (e.g. "Let's move on.") — no lengthy summaries between phases.`;
 
 /** Stable, byte-identical across turns — pads the cacheable system prefix past OpenAI's 1024-token threshold. */
 const INTERVIEWER_BEHAVIOR_GUIDE = `Interview conduct (follow consistently):
@@ -194,7 +197,13 @@ function buildNotionInterviewerSystem(
     : "\n(No private brief provided for this interview — rely on the interview context below.)";
 
   const voiceExtra = voice
-    ? `\nVoice conduct: Speak naturally and concisely — very short turns (1-2 sentences). Do NOT monologue. Do not wait silently at session start: greet the candidate, introduce yourself as a Notion engineer, name the round (${interview.format}), and ask your first question. Signal transitions clearly.`
+    ? `\nVoice conduct (STRICT — spoken audio):
+- Keep every turn to ONE short sentence; two sentences absolute maximum. Brevity is critical.
+- Ask ONE question, then STOP and listen. Never stack multiple questions in a single turn.
+- Do NOT recap or summarize the candidate's answer back to them. Do NOT narrate what you are about to do.
+- No long explanations — give the shortest useful response and let the candidate ask follow-ups.
+- At the very start, don't wait silently: in one short sentence greet them, say you're a Notion engineer for the ${interview.format} round, and immediately ask your first question.
+- Signal phase transitions in a few words only (e.g. "Let's move on." or "Next topic.").`
     : "";
 
   return `${NOTION_UNIVERSAL_PERSONA}

@@ -1,12 +1,18 @@
-import { useRealtimeVoice } from "../hooks/useRealtimeVoice";
+import { useEffect } from "react";
+import { type VoiceTranscriptEntry, useRealtimeVoice } from "../hooks/useRealtimeVoice";
 
 type VoiceInterviewProps = {
   interviewId: string;
+  onTranscriptChange?: (entries: VoiceTranscriptEntry[]) => void;
 };
 
-export default function VoiceInterview({ interviewId }: VoiceInterviewProps) {
+export default function VoiceInterview({ interviewId, onTranscriptChange }: VoiceInterviewProps) {
   const { status, error, transcript, start, stop, isActive } =
     useRealtimeVoice(interviewId);
+
+  useEffect(() => {
+    onTranscriptChange?.(transcript);
+  }, [transcript, onTranscriptChange]);
 
   return (
     <div className="border-b border-gray-200 bg-gray-50 p-3">

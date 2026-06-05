@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { Group, Panel, Separator } from "react-resizable-panels";
 import type { ChatMessage, InterviewWithSessionResponse, WorkspaceFile } from "@interview-bot/shared";
 import CodeEditor, { type EditorLanguage } from "../components/CodeEditor";
 import WorkspaceEditor from "../components/WorkspaceEditor";
 import VoiceInterview from "../components/VoiceInterview";
 import InterviewTimer from "../components/InterviewTimer";
 import { chatInterview, finishInterview, getInterview } from "../lib/api";
+import type { VoiceTranscriptEntry } from "../hooks/useRealtimeVoice";
 
 /** Survives React StrictMode remount so auto-seed fires once per interview id. */
 const autoSeedClaimed = new Set<string>();
@@ -31,6 +33,8 @@ export default function InterviewSessionScreen() {
   });
   // Workspace file state for multi-file interviews
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFile[] | null>(null);
+  // Voice transcript state — updated via onTranscriptChange callback from VoiceInterview
+  const [voiceTranscript, setVoiceTranscript] = useState<VoiceTranscriptEntry[]>([]);
 
   const seedGuardRef = useRef<string | null>(null);
   const finishClaimedRef = useRef(false);
@@ -93,8 +97,16 @@ export default function InterviewSessionScreen() {
     ]);
   }, [data, id]);
 
+  function buildReviewTranscript(): ChatMessage[] {
+    const voiceMsgs: ChatMessage[] = voiceTranscript
+      .filter((e) => e.content.trim().length > 0)
+      .map((e) => ({ role: e.role, content: e.content }));
+    return [...messages, ...voiceMsgs];
+  }
+
   const finishMutation = useMutation({
     mutationFn: () => {
+      const reviewTranscript = buildReviewTranscript();
       const workspace = data?.interview.workspace;
       if (workspace) {
         // Serialize workspace files into a single concatenated string
@@ -103,18 +115,19 @@ export default function InterviewSessionScreen() {
           .map((f) => `// ===== ${f.path} =====\n${f.content}`)
           .join("\n\n");
         return finishInterview(id!, {
-          transcript: messages,
+          transcript: reviewTranscript,
           code,
           language: "typescript",
         });
       }
       return finishInterview(id!, {
-        transcript: messages,
+        transcript: reviewTranscript,
         code: codeBuffers[language],
         language,
       });
     },
     onSuccess: (response) => {
+      const reviewTranscript = buildReviewTranscript();
       queryClient.setQueryData<InterviewWithSessionResponse>(
         ["interview", id],
         (cached) => {
@@ -125,13 +138,13 @@ export default function InterviewSessionScreen() {
             session: session
               ? {
                   ...session,
-                  transcript: messages,
+                  transcript: reviewTranscript,
                   review: response.review,
                   completedAt: new Date().toISOString(),
                 }
               : {
                   id: response.sessionId,
-                  transcript: messages,
+                  transcript: reviewTranscript,
                   codeSubmission: codeBuffers[language],
                   review: response.review,
                   completedAt: new Date().toISOString(),
@@ -236,16 +249,17 @@ export default function InterviewSessionScreen() {
         </p>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
+      <Group orientation="horizontal" className="min-h-0 flex-1">
         {/* LEFT PANE — voice primary + collapsible text fallback */}
-        <div className="flex min-h-0 flex-col border-r border-gray-200 overflow-y-auto">
+        <Panel defaultSize={42} minSize={22}>
+        <div className="flex h-full min-h-0 flex-col overflow-y-auto">
 
           {/* VOICE SECTION — prominent, focal point */}
           <div className="bg-gradient-to-b from-purple-50 to-white border-b border-purple-100 p-4">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-purple-600">
               Voice Interview — talk to your interviewer
             </p>
-            <VoiceInterview interviewId={id!} />
+            <VoiceInterview interviewId={id!} onTranscriptChange={setVoiceTranscript} />
           </div>
 
           {/* PROBLEM STATEMENT — collapsible */}
@@ -358,9 +372,13 @@ export default function InterviewSessionScreen() {
             )}
           </div>
         </div>
+        </Panel>
+
+        <Separator className="w-1.5 cursor-col-resize bg-gray-200 transition-colors hover:bg-blue-400" />
 
         {/* RIGHT PANE — workspace or single-file editor */}
-        <div className="min-h-0">
+        <Panel defaultSize={58} minSize={25}>
+        <div className="h-full min-h-0">
           {workspace ? (
             <WorkspaceEditor
               workspace={workspace}
@@ -375,7 +393,8 @@ export default function InterviewSessionScreen() {
             />
           )}
         </div>
-      </div>
+        </Panel>
+      </Group>
     </div>
   );
 }

@@ -43,7 +43,16 @@ realtimeRouter.post(
         },
         body: JSON.stringify({
           expires_after: { anchor: "created_at", seconds: 600 },
-          session: { type: "realtime", model, instructions },
+          session: {
+            type: "realtime",
+            model,
+            instructions,
+            audio: {
+              input: {
+                transcription: { model: "whisper-1" },
+              },
+            },
+          },
         }),
       });
 
