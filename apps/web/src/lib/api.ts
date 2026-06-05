@@ -120,6 +120,7 @@ export async function createRealtimeSession(
 ): Promise<RealtimeSessionResponse> {
   return fetchJson("/api/realtime/session", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ interviewId }),
   });
 }
