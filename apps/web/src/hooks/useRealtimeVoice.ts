@@ -28,7 +28,8 @@ export function useRealtimeVoice(interviewId: string): UseRealtimeVoiceResult {
   const dcRef = useRef<RTCDataChannel | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
-  const partialRef = useRef<{ id: string; content: string } | null>(null);
+  const interviewerEntryIdRef = useRef<string | null>(null);
+  const interviewerTextRef = useRef<string>("");
   const startInFlightRef = useRef(false);
 
   const stop = useCallback(() => {
@@ -56,45 +57,12 @@ export function useRealtimeVoice(interviewId: string): UseRealtimeVoiceResult {
       audioElRef.current = null;
     }
 
-    partialRef.current = null;
+    interviewerEntryIdRef.current = null;
+    interviewerTextRef.current = "";
     setStatus("idle");
   }, []);
 
   useEffect(() => () => stop(), [stop]);
-
-  const appendTranscript = useCallback(
-    (role: "interviewer" | "candidate", content: string, partial = false) => {
-      const trimmed = content.trim();
-      if (!trimmed) return;
-
-      setTranscript((prev) => {
-        if (partial) {
-          const partialState = partialRef.current;
-          if (partialState) {
-            return prev.map((entry) =>
-              entry.id === partialState.id
-                ? { ...entry, content: trimmed, partial: true }
-                : entry,
-            );
-          }
-          const id = crypto.randomUUID();
-          partialRef.current = { id, content: trimmed };
-          return [...prev, { id, role, content: trimmed, partial: true }];
-        }
-
-        if (partialRef.current) {
-          const id = partialRef.current.id;
-          partialRef.current = null;
-          return prev.map((entry) =>
-            entry.id === id ? { ...entry, content: trimmed, partial: false } : entry,
-          );
-        }
-
-        return [...prev, { id: crypto.randomUUID(), role, content: trimmed }];
-      });
-    },
-    [],
-  );
 
   const handleDataChannelMessage = useCallback(
     (event: MessageEvent) => {
@@ -106,23 +74,51 @@ export function useRealtimeVoice(interviewId: string): UseRealtimeVoiceResult {
         };
 
         if (data.type === "response.audio_transcript.delta" && data.delta) {
-          appendTranscript("interviewer", data.delta, true);
+          // Accumulate the interviewer's in-progress response text.
+          interviewerTextRef.current += data.delta;
+          const text = interviewerTextRef.current.trim();
+          setTranscript((prev) => {
+            if (interviewerEntryIdRef.current) {
+              const idCur = interviewerEntryIdRef.current;
+              return prev.map((e) => (e.id === idCur ? { ...e, content: text, partial: true } : e));
+            }
+            const id = crypto.randomUUID();
+            interviewerEntryIdRef.current = id;
+            return [...prev, { id, role: "interviewer", content: text, partial: true }];
+          });
         } else if (
           data.type === "response.audio_transcript.done" ||
           data.type === "response.audio_transcript.completed"
         ) {
-          partialRef.current = null;
+          // Finalize the interviewer entry using the authoritative transcript when available.
+          const finalText = (data.transcript ?? interviewerTextRef.current).trim();
+          const idCur = interviewerEntryIdRef.current;
+          setTranscript((prev) => {
+            if (idCur) {
+              return prev.map((e) => (e.id === idCur ? { ...e, content: finalText, partial: false } : e));
+            }
+            if (finalText) {
+              return [...prev, { id: crypto.randomUUID(), role: "interviewer", content: finalText }];
+            }
+            return prev;
+          });
+          interviewerEntryIdRef.current = null;
+          interviewerTextRef.current = "";
         } else if (
           data.type === "conversation.item.input_audio_transcription.completed" &&
           data.transcript
         ) {
-          appendTranscript("candidate", data.transcript);
+          // Candidate transcription is always a new, independent final entry.
+          const t = data.transcript.trim();
+          if (t) {
+            setTranscript((prev) => [...prev, { id: crypto.randomUUID(), role: "candidate", content: t }]);
+          }
         }
       } catch {
         /* ignore non-JSON events */
       }
     },
-    [appendTranscript],
+    [],
   );
 
   const start = useCallback(async () => {
