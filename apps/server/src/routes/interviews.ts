@@ -10,7 +10,7 @@ import {
   generateReview,
   interviewerReply,
 } from "../services/aiService.js";
-import { parseInterviewRow, parseSessionReview } from "../utils/interviewMapper.js";
+import { getInterviewBrief, parseInterviewRow, parseSessionReview } from "../utils/interviewMapper.js";
 import { validateBody } from "../utils/validate.js";
 
 export const interviewsRouter = Router();
@@ -89,7 +89,7 @@ interviewsRouter.post(
 
       const interview = parseInterviewRow(row);
       const { messages } = req.body;
-      const content = await interviewerReply(interview, messages);
+      const content = await interviewerReply(interview, messages, getInterviewBrief(row));
       const reply = {
         role: "interviewer" as const,
         content,
@@ -118,7 +118,7 @@ interviewsRouter.post(
 
       const interview = parseInterviewRow(row);
       const { transcript, code, language } = req.body;
-      const review = await generateReview(interview, transcript, code, language);
+      const review = await generateReview(interview, transcript, code, language, getInterviewBrief(row));
 
       const session = await prisma.interviewSession.create({
         data: {

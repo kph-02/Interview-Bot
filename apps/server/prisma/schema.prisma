@@ -20,6 +20,9 @@ model Interview {
   interviewPlan        String
   codingChallenge      String
   createdAt            DateTime @default(now())
+  format               String   @default("generic")
+  workspace            String?
+  interviewerBrief     String?
   sessions             InterviewSession[]
 }
 

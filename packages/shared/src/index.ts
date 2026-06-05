@@ -42,6 +42,39 @@ export const CreateInterviewSchema = z.object({
 });
 export type CreateInterview = z.infer<typeof CreateInterviewSchema>;
 
+export const InterviewFormatSchema = z.enum(["generic", "coding", "llm_prompting", "debugging"]);
+export type InterviewFormat = z.infer<typeof InterviewFormatSchema>;
+
+export const WorkspaceFileSchema = z.object({
+  path: z.string(),          // e.g. "src/index.ts", "data/objects.json"
+  content: z.string(),
+  readOnly: z.boolean().optional(),
+});
+export type WorkspaceFile = z.infer<typeof WorkspaceFileSchema>;
+
+export const RunModeSchema = z.enum(["single", "node-entry", "test"]);
+export type RunMode = z.infer<typeof RunModeSchema>;
+
+export const SandboxSchema = z.enum(["none", "llm", "debugging"]);
+export type Sandbox = z.infer<typeof SandboxSchema>;
+
+export const WorkspaceSchema = z.object({
+  files: z.array(WorkspaceFileSchema),
+  entryPath: z.string().optional(),  // file to run for node-entry; also the default-open file
+  runMode: RunModeSchema,
+  sandbox: SandboxSchema.default("none"),
+  runLabel: z.string().optional(),   // run button label, e.g. "Run" or "Run tests"
+});
+export type Workspace = z.infer<typeof WorkspaceSchema>;
+
+export const RunWorkspaceSchema = z.object({
+  files: z.array(WorkspaceFileSchema),
+  runMode: RunModeSchema,
+  sandbox: SandboxSchema,
+  entryPath: z.string().optional(),
+});
+export type RunWorkspace = z.infer<typeof RunWorkspaceSchema>;
+
 export const CodingChallengeSchema = z.object({
   title: z.string(),
   prompt: z.string(),
@@ -86,6 +119,8 @@ export const InterviewSchema = z.object({
   interviewPlan: InterviewPlanSchema,
   codingChallenge: CodingChallengeSchema,
   createdAt: z.string(),
+  format: InterviewFormatSchema.default("generic"),
+  workspace: WorkspaceSchema.optional(),
 });
 export type Interview = z.infer<typeof InterviewSchema>;
 
@@ -181,3 +216,16 @@ export type InterviewWithSessionResponse = {
     completedAt: string | null;
   } | null;
 };
+
+export const BuiltinInterviewSummarySchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  format: InterviewFormatSchema,
+  company: z.string(),
+  role: z.string(),
+  level: Level,
+  durationMinutes: z.number(),
+  blurb: z.string(),
+});
+export type BuiltinInterviewSummary = z.infer<typeof BuiltinInterviewSummarySchema>;
+export type BuiltinsResponse = { builtins: BuiltinInterviewSummary[] };

@@ -8,7 +8,8 @@
   ],
   "scripts": {
     "build:shared": "npm run build -w @interview-bot/shared",
-    "dev": "node scripts/stop-dev.mjs && npm run build:shared && concurrently -n server,web -c blue,green \"npm run dev -w @interview-bot/server\" \"npm run dev -w @interview-bot/web\"",
+    "dev": "node scripts/stop-dev.mjs && node scripts/setup-sandboxes.mjs && npm run build:shared && concurrently -n server,web -c blue,green \"npm run dev -w @interview-bot/server\" \"npm run dev -w @interview-bot/web\"",
+    "setup:sandboxes": "node scripts/setup-sandboxes.mjs",
     "dev:stop": "node scripts/stop-dev.mjs",
     "build": "npm run build:shared && npm run build -w @interview-bot/server && npm run build -w @interview-bot/web",
     "db:generate": "npm run db:generate -w @interview-bot/server",

@@ -1,4 +1,6 @@
 import type {
+  BuiltinInterviewSummary,
+  BuiltinsResponse,
   ChatMessage,
   ChatResponse,
   CodeRunResponse,
@@ -8,6 +10,7 @@ import type {
   Interview,
   InterviewTemplate,
   InterviewWithSessionResponse,
+  RunWorkspace,
   SaveTemplate,
   TemplateResponse,
   TemplatesResponse,
@@ -123,4 +126,21 @@ export async function createRealtimeSession(
 
 export async function checkHealth(): Promise<{ ok: boolean }> {
   return fetchJson("/api/health");
+}
+
+export async function listBuiltins(): Promise<BuiltinInterviewSummary[]> {
+  const data = await fetchJson<BuiltinsResponse>("/api/builtins");
+  return data.builtins;
+}
+
+export async function startBuiltin(key: string): Promise<{ interview: Interview }> {
+  return fetchJson(`/api/builtins/${key}/start`, { method: "POST" });
+}
+
+export async function runWorkspace(body: RunWorkspace): Promise<CodeRunResponse> {
+  return fetchJson("/api/code/run-workspace", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }

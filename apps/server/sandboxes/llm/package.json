@@ -1,0 +1,8 @@
+{
+  "name": "interview-bot-sandbox-llm",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "openai": "4.3.1"
+  }
+}

@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import type {
+  BuiltinInterviewSummary,
   CreateInterview,
   InterviewTemplate,
   Level,
@@ -9,10 +10,13 @@ import type {
 import {
   createInterview,
   deleteTemplate,
+  listBuiltins,
   listTemplates,
   saveTemplate,
+  startBuiltin,
   startFromTemplate,
 } from "../lib/api";
+import Badge from "../components/Badge";
 import TagInput from "../components/TagInput";
 
 const LEVELS: Level[] = ["Junior", "Mid", "Senior", "Staff", "Principal"];
@@ -135,6 +139,8 @@ export default function CreateInterviewScreen() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <h1 className="mb-6 text-2xl font-bold text-gray-900">Create Interview</h1>
+
+      <NotionOnsitePanel />
 
       <SavedTypesPanel
         templates={templatesQuery.data ?? []}
@@ -282,6 +288,108 @@ export default function CreateInterviewScreen() {
         )}
       </form>
     </div>
+  );
+}
+
+const FORMAT_LABELS: Record<BuiltinInterviewSummary["format"], string> = {
+  generic: "Generic",
+  coding: "Coding",
+  llm_prompting: "LLM Prompting",
+  debugging: "Debugging",
+};
+
+function NotionOnsitePanel() {
+  const navigate = useNavigate();
+  const builtinsQuery = useQuery({
+    queryKey: ["builtins"],
+    queryFn: listBuiltins,
+  });
+
+  const startMutation = useMutation({
+    mutationFn: startBuiltin,
+    onSuccess: (data) => {
+      navigate(`/interview/${data.interview.id}`);
+    },
+  });
+
+  // Track which card's start button was clicked
+  const [startingKey, setStartingKey] = useState<string | null>(null);
+
+  return (
+    <section className="mb-6 rounded-lg border border-purple-200 bg-purple-50 p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="text-sm font-semibold text-purple-900">
+          Notion Technical Onsite
+        </h2>
+        <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700">
+          Built-in rounds
+        </span>
+      </div>
+      <p className="mb-4 text-xs text-purple-700">
+        Practice the full Notion technical onsite loop — voice-first with real
+        multi-file workspaces.
+      </p>
+
+      {builtinsQuery.isLoading && (
+        <p className="py-2 text-sm text-purple-600">Loading rounds…</p>
+      )}
+      {builtinsQuery.error && (
+        <p className="py-2 text-sm text-red-600">
+          {builtinsQuery.error instanceof Error
+            ? builtinsQuery.error.message
+            : "Failed to load built-in rounds"}
+        </p>
+      )}
+
+      {startMutation.error && (
+        <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {startMutation.error instanceof Error
+            ? startMutation.error.message
+            : "Failed to start interview"}
+        </p>
+      )}
+
+      {builtinsQuery.data && builtinsQuery.data.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {builtinsQuery.data.map((builtin) => {
+            const isStarting =
+              startingKey === builtin.key && startMutation.isPending;
+            return (
+              <li
+                key={builtin.key}
+                className="flex flex-col justify-between rounded-lg border border-purple-200 bg-white p-4 shadow-sm"
+              >
+                <div className="mb-3">
+                  <div className="mb-1 flex items-center gap-2">
+                    <span className="text-sm font-semibold text-gray-900">
+                      {builtin.title}
+                    </span>
+                    <Badge variant="neutral" size="sm">
+                      {FORMAT_LABELS[builtin.format]}
+                    </Badge>
+                  </div>
+                  <p className="mb-1 text-xs text-gray-500">
+                    {builtin.role} · {builtin.level} · {builtin.durationMinutes}m
+                  </p>
+                  <p className="text-xs text-gray-600">{builtin.blurb}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isStarting || startMutation.isPending}
+                  onClick={() => {
+                    setStartingKey(builtin.key);
+                    startMutation.mutate(builtin.key);
+                  }}
+                  className="w-full rounded-md bg-purple-600 px-3 py-2 text-sm font-medium text-white hover:bg-purple-700 disabled:opacity-50"
+                >
+                  {isStarting ? "Starting…" : "Start"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

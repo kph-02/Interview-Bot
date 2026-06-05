@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import type { ChatMessage, InterviewWithSessionResponse } from "@interview-bot/shared";
+import type { ChatMessage, InterviewWithSessionResponse, WorkspaceFile } from "@interview-bot/shared";
 import CodeEditor, { type EditorLanguage } from "../components/CodeEditor";
+import WorkspaceEditor from "../components/WorkspaceEditor";
 import VoiceInterview from "../components/VoiceInterview";
 import { chatInterview, finishInterview, getInterview } from "../lib/api";
 
@@ -14,7 +15,8 @@ export default function InterviewSessionScreen() {
   const navigate = useNavigate();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [challengeOpen, setChallengeOpen] = useState(true);
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [textFallbackOpen, setTextFallbackOpen] = useState(false);
   const [language, setLanguage] = useState<EditorLanguage>("typescript");
   const [codeBuffers, setCodeBuffers] = useState<Record<EditorLanguage, string>>({
     typescript: "",
@@ -26,6 +28,9 @@ export default function InterviewSessionScreen() {
     typescript: false,
     javascript: false,
   });
+  // Workspace file state for multi-file interviews
+  const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFile[] | null>(null);
+
   const seedGuardRef = useRef<string | null>(null);
   const finishClaimedRef = useRef(false);
   const queryClient = useQueryClient();
@@ -48,6 +53,13 @@ export default function InterviewSessionScreen() {
       javascript: prev.javascript || starter.javascript,
     }));
   }, [data?.interview.codingChallenge]);
+
+  // Seed workspace files from interview when first loaded
+  useEffect(() => {
+    if (data?.interview.workspace && workspaceFiles === null) {
+      setWorkspaceFiles(data.interview.workspace.files);
+    }
+  }, [data?.interview.workspace, workspaceFiles]);
 
   const chatMutation = useMutation({
     mutationFn: (msgs: ChatMessage[]) => chatInterview(id!, msgs),
@@ -81,12 +93,26 @@ export default function InterviewSessionScreen() {
   }, [data, id]);
 
   const finishMutation = useMutation({
-    mutationFn: () =>
-      finishInterview(id!, {
+    mutationFn: () => {
+      const workspace = data?.interview.workspace;
+      if (workspace) {
+        // Serialize workspace files into a single concatenated string
+        const currentFiles = workspaceFiles ?? workspace.files;
+        const code = currentFiles
+          .map((f) => `// ===== ${f.path} =====\n${f.content}`)
+          .join("\n\n");
+        return finishInterview(id!, {
+          transcript: messages,
+          code,
+          language: "typescript",
+        });
+      }
+      return finishInterview(id!, {
         transcript: messages,
         code: codeBuffers[language],
         language,
-      }),
+      });
+    },
     onSuccess: (response) => {
       queryClient.setQueryData<InterviewWithSessionResponse>(
         ["interview", id],
@@ -172,9 +198,11 @@ export default function InterviewSessionScreen() {
   }
 
   const challenge = data.interview.codingChallenge;
+  const workspace = data.interview.workspace;
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)] flex-col">
+      {/* Header */}
       <div className="flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2">
         <div>
           <h1 className="text-lg font-semibold text-gray-900">{data.interview.title}</h1>
@@ -201,104 +229,143 @@ export default function InterviewSessionScreen() {
       )}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
-        <div className="flex min-h-0 flex-col border-r border-gray-200">
-          <VoiceInterview interviewId={id!} />
+        {/* LEFT PANE — voice primary + collapsible text fallback */}
+        <div className="flex min-h-0 flex-col border-r border-gray-200 overflow-y-auto">
 
+          {/* VOICE SECTION — prominent, focal point */}
+          <div className="bg-gradient-to-b from-purple-50 to-white border-b border-purple-100 p-4">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-purple-600">
+              Voice Interview — talk to your interviewer
+            </p>
+            <VoiceInterview interviewId={id!} />
+          </div>
+
+          {/* PROBLEM STATEMENT — collapsible */}
+          {challenge && (
+            <div className="border-b border-gray-200 bg-white">
+              <button
+                type="button"
+                onClick={() => setChallengeOpen((o) => !o)}
+                className="flex w-full items-center justify-between px-4 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                <span>
+                  {challenge.title ? `Task: ${challenge.title}` : "Task / Problem Statement"}
+                </span>
+                <span>{challengeOpen ? "▼" : "▶"}</span>
+              </button>
+              {challengeOpen && (
+                <div className="max-h-52 overflow-y-auto border-t border-gray-100 px-4 py-3 text-sm text-gray-700">
+                  <p className="whitespace-pre-wrap">{challenge.prompt}</p>
+                  {challenge.examples && challenge.examples.length > 0 && (
+                    <div className="mt-3">
+                      <p className="font-medium">Examples</p>
+                      <ul className="mt-1 list-inside list-disc">
+                        {challenge.examples.map((ex, i) => (
+                          <li key={i}>{ex}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {challenge.constraints && challenge.constraints.length > 0 && (
+                    <div className="mt-3">
+                      <p className="font-medium">Constraints</p>
+                      <ul className="mt-1 list-inside list-disc">
+                        {challenge.constraints.map((c, i) => (
+                          <li key={i}>{c}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TEXT FALLBACK — collapsed by default */}
           <div className="border-b border-gray-200 bg-white">
             <button
               type="button"
-              onClick={() => setChallengeOpen((o) => !o)}
-              className="flex w-full items-center justify-between px-4 py-2 text-left text-sm font-medium text-gray-700 hover:bg-gray-50"
+              onClick={() => setTextFallbackOpen((o) => !o)}
+              className="flex w-full items-center justify-between px-4 py-2 text-left text-sm font-medium text-gray-500 hover:bg-gray-50"
             >
-              <span>Coding Challenge: {challenge.title}</span>
-              <span>{challengeOpen ? "▼" : "▶"}</span>
+              <span>Text fallback (if voice isn&apos;t available)</span>
+              <span className="text-xs">{textFallbackOpen ? "▼ hide" : "▶ show"}</span>
             </button>
-            {challengeOpen && (
-              <div className="max-h-48 overflow-y-auto border-t border-gray-100 px-4 py-3 text-sm text-gray-700">
-                <p className="whitespace-pre-wrap">{challenge.prompt}</p>
-                {challenge.examples && challenge.examples.length > 0 && (
-                  <div className="mt-3">
-                    <p className="font-medium">Examples</p>
-                    <ul className="mt-1 list-inside list-disc">
-                      {challenge.examples.map((ex, i) => (
-                        <li key={i}>{ex}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {challenge.constraints && challenge.constraints.length > 0 && (
-                  <div className="mt-3">
-                    <p className="font-medium">Constraints</p>
-                    <ul className="mt-1 list-inside list-disc">
-                      {challenge.constraints.map((c, i) => (
-                        <li key={i}>{c}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {messages.map((msg, i) => (
-              <div
-                key={`${msg.role}-${i}-${msg.ts ?? i}`}
-                className={`mb-3 flex ${msg.role === "candidate" ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
-                    msg.role === "candidate"
-                      ? "bg-blue-600 text-white"
-                      : msg.role === "interviewer"
-                        ? "bg-gray-100 text-gray-900"
-                        : "bg-yellow-50 text-yellow-900"
-                  }`}
-                >
-                  <p className="mb-0.5 text-xs font-medium opacity-70">
-                    {msg.role === "candidate"
-                      ? "You"
-                      : msg.role === "interviewer"
-                        ? "Interviewer"
-                        : "System"}
-                  </p>
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
+            {textFallbackOpen && (
+              <div className="flex flex-col border-t border-gray-100">
+                {/* Message list */}
+                <div className="min-h-0 max-h-72 overflow-y-auto p-4">
+                  {messages.map((msg, i) => (
+                    <div
+                      key={`${msg.role}-${i}-${msg.ts ?? i}`}
+                      className={`mb-3 flex ${msg.role === "candidate" ? "justify-end" : "justify-start"}`}
+                    >
+                      <div
+                        className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
+                          msg.role === "candidate"
+                            ? "bg-blue-600 text-white"
+                            : msg.role === "interviewer"
+                              ? "bg-gray-100 text-gray-900"
+                              : "bg-yellow-50 text-yellow-900"
+                        }`}
+                      >
+                        <p className="mb-0.5 text-xs font-medium opacity-70">
+                          {msg.role === "candidate"
+                            ? "You"
+                            : msg.role === "interviewer"
+                              ? "Interviewer"
+                              : "System"}
+                        </p>
+                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                      </div>
+                    </div>
+                  ))}
+                  {chatMutation.isPending && (
+                    <p className="text-sm italic text-gray-500">Interviewer is typing...</p>
+                  )}
                 </div>
+
+                {/* Text input */}
+                <form onSubmit={sendMessage} className="border-t border-gray-200 p-3">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder="Type your response..."
+                      className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+                      disabled={chatMutation.isPending}
+                    />
+                    <button
+                      type="submit"
+                      disabled={chatMutation.isPending || !input.trim()}
+                      className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      Send
+                    </button>
+                  </div>
+                </form>
               </div>
-            ))}
-            {chatMutation.isPending && (
-              <p className="text-sm italic text-gray-500">Interviewer is typing...</p>
             )}
           </div>
-
-          <form onSubmit={sendMessage} className="border-t border-gray-200 p-3">
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Type your response..."
-                className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
-                disabled={chatMutation.isPending}
-              />
-              <button
-                type="submit"
-                disabled={chatMutation.isPending || !input.trim()}
-                className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                Send
-              </button>
-            </div>
-          </form>
         </div>
 
+        {/* RIGHT PANE — workspace or single-file editor */}
         <div className="min-h-0">
-          <CodeEditor
-            language={language}
-            code={codeBuffers[language]}
-            onLanguageChange={handleLanguageChange}
-            onCodeChange={handleCodeChange}
-          />
+          {workspace ? (
+            <WorkspaceEditor
+              workspace={workspace}
+              onFilesChange={setWorkspaceFiles}
+            />
+          ) : (
+            <CodeEditor
+              language={language}
+              code={codeBuffers[language]}
+              onLanguageChange={handleLanguageChange}
+              onCodeChange={handleCodeChange}
+            />
+          )}
         </div>
       </div>
     </div>

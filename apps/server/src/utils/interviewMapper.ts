@@ -24,7 +24,13 @@ export function parseInterviewRow(row: DbInterview): Interview {
     interviewPlan: JSON.parse(row.interviewPlan) as Interview["interviewPlan"],
     codingChallenge: JSON.parse(row.codingChallenge) as Interview["codingChallenge"],
     createdAt: row.createdAt.toISOString(),
+    format: (row.format as Interview["format"]) ?? "generic",
+    workspace: row.workspace ? (JSON.parse(row.workspace) as Interview["workspace"]) : undefined,
   };
+}
+
+export function getInterviewBrief(row: { interviewerBrief: string | null }): string | null {
+  return row.interviewerBrief ?? null;
 }
 
 export function parseTemplateRow(row: DbInterviewTemplate): InterviewTemplate {

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { env } from "../env.js";
 import { buildRealtimeInterviewerInstructions } from "../services/aiService.js";
-import { parseInterviewRow } from "../utils/interviewMapper.js";
+import { getInterviewBrief, parseInterviewRow } from "../utils/interviewMapper.js";
 import { validateBody } from "../utils/validate.js";
 
 export const realtimeRouter = Router();
@@ -31,7 +31,8 @@ realtimeRouter.post(
       }
 
       const interview = parseInterviewRow(row);
-      const instructions = buildRealtimeInterviewerInstructions(interview);
+      const brief = getInterviewBrief(row);
+      const instructions = buildRealtimeInterviewerInstructions(interview, brief);
       const model = env.OPENAI_REALTIME_MODEL;
 
       const fetchRes = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
